@@ -21,7 +21,7 @@
         "fix:eslint": "eslint --fix . --ignore-pattern \"**/*.{cjs,mjs}\"",
         "check:prettier": "prettier -c .",
         "fix:prettier": "prettier --write .",
-        "typecheck": "pnpm exec lerna exec --stream --no-bail --ignore=pyright -- \"tsc --noEmit\""
+        "typecheck": "pnpm exec lerna exec --stream --no-bail --ignore=pyright-dtf-cli -- \"tsc --noEmit\""
     },
     "devDependencies": {
         "@eslint/eslintrc": "^3.3.7",

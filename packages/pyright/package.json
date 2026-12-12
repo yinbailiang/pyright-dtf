@@ -1,5 +1,5 @@
 {
-    "name": "pyright-dtf",
+    "name": "pyright-dtf-cli",
     "displayName": "Pyright DTF",
     "description": "Pyright type checker with declarative type functions (DTF) support",
     "version": "1.1.415",
