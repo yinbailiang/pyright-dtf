@@ -49,5 +49,5 @@ jobs:
             --notes "Preview build with declarative type functions (TypeForm-returning __class_getitem__).
 
           Assets:
-          - pyright-*.tgz - the pyright CLI; install with: npm install -g ./pyright-*.tgz
+          - pyright-dtf-*.tgz - the pyright CLI; install with: npm install -g ./pyright-dtf-*.tgz
           - pyright-dtf.vsix - the VS Code extension; install with: code --install-extension pyright-dtf.vsix"

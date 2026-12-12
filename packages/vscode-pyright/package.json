@@ -1,17 +1,18 @@
 {
-    "name": "vscode-pyright",
-    "displayName": "Pyright",
-    "description": "VS Code static type checking for Python",
+    "name": "pyright-dtf",
+    "displayName": "Pyright DTF",
+    "description": "VS Code static type checking for Python, with declarative type functions (DTF) preview support",
     "version": "1.1.415",
     "private": true,
     "license": "MIT",
     "author": {
-        "name": "Microsoft Corporation"
+        "name": "yinbailiang",
+        "email": "yinbailiang@foxmail.com"
     },
-    "publisher": "ms-pyright",
+    "publisher": "yinbailiang",
     "repository": {
         "type": "git",
-        "url": "https://github.com/Microsoft/pyright"
+        "url": "https://github.com/yinbailiang/pyright-dtf"
     },
     "engines": {
         "vscode": "^1.101.0"
@@ -1574,9 +1575,9 @@
     },
     "scripts": {
         "clean": "shx rm -rf ./dist ./out",
-        "prepackage": "node ./build/renamePackage.js pyright",
+        "prepackage": "node ./build/renamePackage.js pyright-dtf",
         "package": "vsce package --no-dependencies",
-        "postpackage": "node ./build/renamePackage.js vscode-pyright",
+        "postpackage": "node ./build/renamePackage.js pyright-dtf",
         "vscode:prepublish": "node ./build/checkPackage.js && pnpm run clean && rspack build -c rspack.config.js --mode production",
         "webpack": "rspack build -c rspack.config.js --mode development",
         "webpack-dev": "pnpm run clean && rspack build -c rspack.config.js --mode development --watch"

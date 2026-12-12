@@ -1,19 +1,20 @@
 {
-    "name": "pyright",
-    "displayName": "Pyright",
-    "description": "Type checker for the Python language",
+    "name": "pyright-dtf",
+    "displayName": "Pyright DTF",
+    "description": "Pyright type checker with declarative type functions (DTF) support",
     "version": "1.1.415",
     "license": "MIT",
     "author": {
-        "name": "Microsoft Corporation"
+        "name": "yinbailiang",
+        "email": "yinbailiang@foxmail.com"
     },
-    "publisher": "Microsoft Corporation",
+    "publisher": "yinbailiang",
     "engines": {
         "node": ">=14.0.0"
     },
     "repository": {
         "type": "git",
-        "url": "https://github.com/Microsoft/pyright",
+        "url": "https://github.com/yinbailiang/pyright-dtf",
         "directory": "packages/pyright"
     },
     "scripts": {
