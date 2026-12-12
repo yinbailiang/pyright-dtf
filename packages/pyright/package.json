@@ -50,7 +50,7 @@
     ],
     "main": "index.js",
     "bin": {
-        "pyright": "index.js",
-        "pyright-langserver": "langserver.index.js"
+        "pyright-dtf": "index.js",
+        "pyright-dtf-langserver": "langserver.index.js"
     }
 }

@@ -31,25 +31,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - uses: astral-sh/setup-uv@v6
-
       - name: Build release assets
         run: |
           mkdir -p artifacts
           pnpm --dir packages/pyright pack --pack-destination "$GITHUB_WORKSPACE/artifacts"
           pnpm --dir packages/vscode-pyright run package
           mv packages/vscode-pyright/pyright-*.vsix "$GITHUB_WORKSPACE/artifacts/pyright-dtf.vsix"
-          bash python/pyright-dtf/build_bundle.sh --from-tarball "$GITHUB_WORKSPACE"/artifacts/pyright-dtf-cli-*.tgz
-          cd python/pyright-dtf
-          uv build --out-dir "$GITHUB_WORKSPACE/artifacts"
-          cd "$GITHUB_WORKSPACE"
           ls -la artifacts
-
-      - name: Upload the Python wheel for publishing
-        uses: actions/upload-artifact@v7
-        with:
-          name: python-wheel
-          path: artifacts/*.whl
 
       - name: Create the GitHub release
         env:
@@ -61,26 +49,6 @@ jobs:
             --notes "Preview build with declarative type functions (TypeForm-returning __class_getitem__).
 
           Assets:
-          - pyright-dtf-cli-*.tgz - the pyright CLI; install with: npm install -g ./pyright-dtf-cli-*.tgz
+          - pyright-dtf-cli-*.tgz - the pyright-dtf CLI; install with: npm install -g ./pyright-dtf-cli-*.tgz
           - pyright-dtf.vsix - the VS Code extension; install with: code --install-extension pyright-dtf.vsix
-          - pyright_dtf-*.whl - the pip wrapper; install with: pip install pyright_dtf-*.whl"
-
-  pypi:
-    needs: [release]
-    if: vars.PUBLISH_PYPI == 'true'
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      id-token: write
-
-    steps:
-      - name: Download the Python wheel
-        uses: actions/download-artifact@v8
-        with:
-          name: python-wheel
-          path: dist
-
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: dist
+          - For pip, use the wrapper repository: https://github.com/yinbailiang/pyright-dtf-python (pip install pyright-dtf)"

@@ -3,7 +3,16 @@
 ### Language Server
 
 #### VS Code
-For most VS Code users, we recommend using the Pylance extension rather than Pyright. Pylance incorporates the Pyright type checker but features additional capabilities such as semantic token highlighting and symbol indexing. You can install the latest-published version of the Pylance VS Code extension directly from VS Code. Simply open the extensions panel and search for “Pylance”.
+This fork publishes its own extension build with each release. Install the
+`pyright-dtf.vsix` asset from the
+[latest DTF release](https://github.com/yinbailiang/pyright-dtf/releases):
+
+```bash
+code --install-extension pyright-dtf.vsix
+```
+
+Pylance does not support declarative type functions, so use the DTF extension
+build when checking code that uses them.
 
 #### Vim
 Vim/neovim users can install [coc-pyright](https://github.com/fannheyward/coc-pyright), the Pyright extension for coc.nvim.
@@ -23,26 +32,26 @@ For more information, refer to [PyCharm documentation](https://www.jetbrains.com
 ### Command-line
 
 #### Python Package
-A [community-maintained](https://github.com/RobertCraigie/pyright-python) Python package by the name of “pyright” is available on pypi and conda-forge. This package will automatically install node (which Pyright requires) and keep Pyright up to date.
+The pip wrapper for this fork is published from the
+[pyright-dtf-python repository](https://github.com/yinbailiang/pyright-dtf-python).
+The wheel bundles the matching `pyright-dtf` CLI and requires a Node.js runtime.
 
-`pip install pyright`
-
-or
-
-`conda install pyright`
+`pip install pyright-dtf`
 
 Once installed, you can run the tool from the command line as follows:
-`pyright <options>`
+`pyright-dtf <options>`
 
 
 #### NPM Package
-Alternatively, you can install the command-line version of Pyright directly from npm, which is part of node. If you don't have a recent version of node on your system, install that first from [nodejs.org](https://nodejs.org). 
+There is no npm registry publication for this fork. Install the CLI from the
+GitHub release tarball instead; a recent version of node is required (see
+[nodejs.org](https://nodejs.org)).
 
-To install pyright globally:
-`npm install -g pyright`
+```bash
+npm install -g ./pyright-dtf-cli-<version>.tgz
+```
 
-On MacOS or Linux, sudo may be required to install globally:
-`sudo npm install -g pyright`
+Then run `pyright-dtf <options>`.
 
 To update to the latest version:
 `sudo npm update -g pyright`

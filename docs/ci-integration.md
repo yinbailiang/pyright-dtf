@@ -50,7 +50,17 @@ You can run pyright as part of [MegaLinter](https://megalinter.io/), an open-sou
 
 ### Running Pyright as a pre-commit hook
 
-You can run pyright as a pre-commit hook using the community-maintained [Python wrapper for pyright](https://github.com/RobertCraigie/pyright-python). For pre-commit configuration instructions, refer to [this documentation](https://github.com/RobertCraigie/pyright-python#pre-commit).
+You can run `pyright-dtf` as a pre-commit hook using the
+[Python wrapper for this fork](https://github.com/yinbailiang/pyright-dtf-python).
+Add the hook to your `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/yinbailiang/pyright-dtf-python
+    rev: v1.1.415
+    hooks:
+      - id: pyright-dtf
+```
 
 ### Running Pyright from a CI script
 
