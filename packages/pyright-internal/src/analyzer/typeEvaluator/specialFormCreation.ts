@@ -698,6 +698,27 @@ export function createSpecialFormCreation(context: Context) {
         return resultType;
     }
 
+    // Creates the static type of a ``TypeFormTuple[T1, ..., Tn]`` expression.
+    // This is a type-form pattern that describes an argument list of type forms.
+    function createTypeFormTupleType(
+        classType: ClassType,
+        errorNode: ExpressionNode,
+        typeArgs: TypeResultWithNode[] | undefined
+    ): Type {
+        if (!typeArgs) {
+            const specializedType = ClassType.specialize(classType, []);
+            return TypeBase.cloneWithTypeForm(specializedType, ClassType.cloneAsInstance(specializedType));
+        }
+
+        return createSpecialType(
+            classType,
+            typeArgs,
+            /* paramLimit */ undefined,
+            /* allowParamSpec */ false,
+            /* isSpecialForm */ true
+        );
+    }
+
     function createTypeGuardType(
         classType: ClassType,
         errorNode: ParseNode,
@@ -1763,6 +1784,10 @@ export function createSpecialFormCreation(context: Context) {
 
                 case 'TypeForm': {
                     return { type: createTypeFormType(classType, errorNode, typeArgs) };
+                }
+
+                case 'TypeFormTuple': {
+                    return { type: createTypeFormTupleType(classType, errorNode, typeArgs) };
                 }
             }
         }

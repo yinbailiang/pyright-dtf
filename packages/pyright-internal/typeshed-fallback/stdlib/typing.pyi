@@ -3,11 +3,10 @@
 # https://github.com/python/mypy/issues/16744
 import collections  # ruff: ignore[unused-import]  # pyright: ignore[reportUnusedImport]
 import sys
-import typing_extensions
 from _collections_abc import dict_items, dict_keys, dict_values
-from _typeshed import IdentityFunction, ReadableBuffer, SupportsGetItem, SupportsGetItemViewable, SupportsKeysAndGetItem, Viewable
 from abc import ABCMeta, abstractmethod
-from re import Match as Match, Pattern as Pattern
+from re import Match as Match
+from re import Pattern as Pattern
 from types import (
     BuiltinFunctionType,
     CodeType,
@@ -21,11 +20,21 @@ from types import (
     UnionType,
     WrapperDescriptorType,
 )
-from typing_extensions import Never as _Never, deprecated
+
+import typing_extensions
+from _typeshed import (
+    IdentityFunction,
+    ReadableBuffer,
+    SupportsGetItem,
+    SupportsGetItemViewable,
+    SupportsKeysAndGetItem,
+    Viewable,
+)
+from typing_extensions import Never as _Never
+from typing_extensions import deprecated
 
 if sys.version_info >= (3, 14):
     from _typeshed import EvaluateFunc
-
     from annotationlib import Format
 
 __all__ = [
@@ -121,6 +130,9 @@ if sys.version_info >= (3, 14):
 
 if sys.version_info >= (3, 15):
     __all__ += ["NoExtraItems", "TypeForm", "disjoint_base"]
+
+if sys.version_info >= (3, 16):
+    __all__ += ["TypeFormTuple"]
 
 if sys.version_info >= (3, 11):
     __all__ += [
@@ -458,6 +470,9 @@ if sys.version_info >= (3, 15):
 
     TypeForm: _SpecialForm
 
+if sys.version_info >= (3, 16):
+    TypeFormTuple: _SpecialForm
+
 # Predefined type variables.
 AnyStr = TypeVar("AnyStr", str, bytes)  # noqa: Y001
 
@@ -470,6 +485,11 @@ class _Generic:
     def __class_getitem__(cls, args: TypeVar | ParamSpec | tuple[TypeVar | ParamSpec, ...]) -> _Final: ...
 
 Generic: type[_Generic]
+
+# Internal representation of an unevaluated type function application.
+# It is created by the type checker, never written by users.
+@type_check_only
+class _TypeFunctionApplication(Generic[_T, _T_co]): ...
 
 @type_check_only
 class _Protocol: ...
@@ -588,7 +608,8 @@ class Generator(Iterator[_YieldT_co], Protocol[_YieldT_co, _SendT_contra, _Retur
 
 # NOTE: Prior to Python 3.13 these aliases are lacking the second _ExitT_co parameter
 if sys.version_info >= (3, 13):
-    from contextlib import AbstractAsyncContextManager as AsyncContextManager, AbstractContextManager as ContextManager
+    from contextlib import AbstractAsyncContextManager as AsyncContextManager
+    from contextlib import AbstractContextManager as ContextManager
 else:
     from contextlib import AbstractAsyncContextManager, AbstractContextManager
 

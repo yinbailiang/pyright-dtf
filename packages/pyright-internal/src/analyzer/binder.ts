@@ -83,6 +83,7 @@ import {
 import { KeywordType, OperatorType } from '../parser/tokenizerTypes';
 import { AnalyzerFileInfo } from './analyzerFileInfo';
 import * as AnalyzerNodeInfo from './analyzerNodeInfo';
+import { CellChainIndexProvider } from './cellChainIndex';
 import {
     CodeFlowReferenceExpressionNode,
     FlowAssignment,
@@ -122,7 +123,6 @@ import { ImplicitImport, ImportResult, ImportType } from './importResult';
 import { getWildcardImportNames } from './importStatementUtils';
 import * as ParseTreeUtils from './parseTreeUtils';
 import { ParseTreeWalker } from './parseTreeWalker';
-import { CellChainIndexProvider } from './cellChainIndex';
 import {
     ChainedModuleLevelLookupContext,
     NameBindingType,
@@ -4878,6 +4878,7 @@ export class Binder extends ParseTreeWalker {
             'OrderedDict',
             'TypeIs',
             'TypeForm',
+            'TypeFormTuple',
             'Required',
             'NotRequired',
             'ReadOnly',
@@ -4888,7 +4889,7 @@ export class Binder extends ParseTreeWalker {
         if (
             !specialTypes.has(assignedName) ||
             (!this._fileInfo.isTypingStubFile &&
-                !['TypeForm', 'Required', 'NotRequired', 'ReadOnly'].includes(assignedName))
+                !['TypeForm', 'TypeFormTuple', 'Required', 'NotRequired', 'ReadOnly'].includes(assignedName))
         ) {
             return false;
         }

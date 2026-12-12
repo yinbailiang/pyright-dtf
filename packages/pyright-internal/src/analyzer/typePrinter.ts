@@ -419,6 +419,40 @@ function printTypeInternal(
             }
 
             case TypeCategory.Class: {
+                // Print an unevaluated type function application as a
+                // subscription of the type function so diagnostics and
+                // revealed types read naturally.
+                if (ClassType.isBuiltIn(type, '_TypeFunctionApplication') && type.priv.typeArgs?.length === 2) {
+                    const fnType = type.priv.typeArgs[0];
+                    const argsType = convertToInstance(type.priv.typeArgs[1]);
+
+                    if (isClassInstance(argsType) && isTupleClass(argsType) && argsType.priv.tupleTypeArgs) {
+                        const fnText = printTypeInternal(
+                            fnType,
+                            printTypeFlags,
+                            returnTypeCallback,
+                            uniqueNameMap,
+                            recursionTypes,
+                            recursionCount
+                        );
+                        const argsText = argsType.priv.tupleTypeArgs
+                            .map((entry) => {
+                                const entryText = printTypeInternal(
+                                    entry.type,
+                                    printTypeFlags,
+                                    returnTypeCallback,
+                                    uniqueNameMap,
+                                    recursionTypes,
+                                    recursionCount
+                                );
+                                return isUnpacked(entry.type) ? `*${entryText}` : entryText;
+                            })
+                            .join(', ');
+
+                        return `${fnText}[${argsText}]`;
+                    }
+                }
+
                 if (TypeBase.isInstance(type)) {
                     if (type.priv.literalValue !== undefined) {
                         if (isLiteralValueTruncated(type) && (printTypeFlags & PrintTypeFlags.PythonSyntax) !== 0) {

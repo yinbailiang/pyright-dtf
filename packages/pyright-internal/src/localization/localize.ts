@@ -1064,6 +1064,18 @@ export namespace Localizer {
         export const typeExpectedClass = () =>
             new ParameterizedString<{ type: string }>(getRawString('Diagnostic.typeExpectedClass'));
         export const typeFormArgs = () => getRawString('Diagnostic.typeFormArgs');
+        export const typeFunctionApplicationCallee = () => getRawString('Diagnostic.typeFunctionApplicationCallee');
+        export const typeFunctionExceededStepLimit = () =>
+            new ParameterizedString<{ name: string; limit: number }>(
+                getRawString('Diagnostic.typeFunctionExceededStepLimit')
+            );
+        export const typeFunctionMustNotBeGeneric = () =>
+            new ParameterizedString<{ name: string }>(getRawString('Diagnostic.typeFunctionMustNotBeGeneric'));
+        export const typeFunctionNoMatchingOverload = () =>
+            new ParameterizedString<{ name: string; args: string }>(
+                getRawString('Diagnostic.typeFunctionNoMatchingOverload')
+            );
+        export const typeFunctionUnpackNotTuple = () => getRawString('Diagnostic.typeFunctionUnpackNotTuple');
         export const typeGuardArgCount = () => getRawString('Diagnostic.typeGuardArgCount');
         export const typeGuardParamCount = () => getRawString('Diagnostic.typeGuardParamCount');
         export const typeIsReturnType = () =>

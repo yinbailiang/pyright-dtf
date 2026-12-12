@@ -6,6 +6,7 @@
 
 import {
     ClassType,
+    isClass,
     isClassInstance,
     isInstantiableClass,
     isParamSpec,
@@ -15,6 +16,7 @@ import {
     TypeVarType,
 } from '../types';
 import { isTupleClass } from '../typeUtils';
+import { isTypeFunctionApplicationType } from './typeFunctionEvaluation';
 
 export function applyUnpackToTupleLike(type: Type): Type | undefined {
     if (isTypeVarTuple(type)) {
@@ -38,6 +40,13 @@ export function applyUnpackToTupleLike(type: Type): Type | undefined {
         }
 
         return undefined;
+    }
+
+    // An unevaluated type function application is tuple-like: it may evaluate
+    // to a tuple once its arguments become concrete, and results templates
+    // such as ``tuple[A, *Foreach[...]]`` rely on this.
+    if (isClass(type) && isTypeFunctionApplicationType(type)) {
+        return ClassType.cloneForUnpacked(type);
     }
 
     if (isInstantiableClass(type) && !type.priv.includeSubclasses) {

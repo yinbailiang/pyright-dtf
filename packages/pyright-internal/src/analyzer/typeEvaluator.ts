@@ -535,6 +535,7 @@ import { createReturnTypeInference } from './typeEvaluator/returnTypeInference';
 import { createSpecialFormCreation } from './typeEvaluator/specialFormCreation';
 import { applyUnpackToTupleLike } from './typeEvaluator/tupleUnpacking';
 import { createTypeCompatibility } from './typeEvaluator/typeCompatibility';
+import { createTypeFunctionEvaluator } from './typeEvaluator/typeFunctionEvaluation';
 import { createTypeVarHandling } from './typeEvaluator/typeVarHandling';
 export function createTypeEvaluator(
     importLookup: ImportLookup,
@@ -5935,6 +5936,18 @@ export function createTypeEvaluator(
             typeArgs: aliasTypeArgs,
         });
 
+        // Alias specialization may make previously-open type function
+        // applications concrete; evaluate them now. The alias target is a type
+        // expression, so preserve its instantiable form. Ordinary aliases are
+        // left untouched.
+        if (typeFunctionEvaluation.containsApplication(type)) {
+            const targetIsInstantiable = TypeBase.isInstantiable(type);
+            type = typeFunctionEvaluation.normalize(type, node);
+            if (targetIsInstantiable) {
+                type = convertTypeExpressionResultToInstantiable(type);
+            }
+        }
+
         type = TypeBase.cloneWithTypeForm(type, reportedError ? undefined : convertToInstance(type));
 
         if (baseType.props?.typeAliasInfo) {
@@ -5942,6 +5955,107 @@ export function createTypeEvaluator(
         }
 
         return { type: TypeBase.cloneWithTypeForm(baseType, convertToInstance(type)), node };
+    }
+
+    // Converts an evaluated type expression result to its instantiable form.
+    // Unlike convertToInstantiable, this avoids setting
+    // ``includeSubclasses`` (which would prevent the result from being used as
+    // an unpacked tuple) and avoids the cached conversion, which may have been
+    // computed for a different context.
+    function convertTypeExpressionResultToInstantiable(type: Type): Type {
+        return mapSubtypes(type, (subtype) => {
+            if (isClassInstance(subtype)) {
+                return ClassType.cloneIncludeSubclasses(
+                    ClassType.cloneAsInstantiable(subtype, /* includeSubclasses */ false),
+                    /* includeSubclasses */ false
+                );
+            }
+
+            if (isTypeVar(subtype)) {
+                return TypeVarType.cloneAsInstantiable(subtype);
+            }
+
+            return subtype;
+        });
+    }
+
+    // Determines whether a subscription appears inside the return template of
+    // the same class's ``__class_getitem__`` overload. Such a reference must
+    // stay opaque so that analyzing a template does not recurse into the
+    // signatures that are currently being analyzed.
+    function isTypeFunctionOwnTemplateSubscription(node: IndexNode, baseType: Type): boolean {
+        if (!isInstantiableClass(baseType)) {
+            return false;
+        }
+
+        const enclosingFunction = ParseTreeUtils.getEnclosingFunction(node);
+        if (!enclosingFunction || enclosingFunction.d.name?.d.value !== '__class_getitem__') {
+            return false;
+        }
+
+        const enclosingClass = ParseTreeUtils.getEnclosingClass(enclosingFunction, /* stopAtFunction */ false);
+        return !!enclosingClass && baseType.shared.declaration?.node === enclosingClass;
+    }
+
+    // Evaluates a subscription whose base type is a declarative type function
+    // class (or a TypeVar bound to one). Returns undefined if the base type
+    // does not denote a type function, in which case ordinary subscript
+    // evaluation applies.
+    function tryEvaluateTypeFunctionSubscription(
+        node: IndexNode,
+        baseTypeResult: TypeResult,
+        flags: EvalFlags
+    ): TypeResult | undefined {
+        let baseType = baseTypeResult.type;
+
+        // In a TypeForm context the base may be wrapped as a TypeForm value.
+        if (
+            isClassInstance(baseType) &&
+            ClassType.isBuiltIn(baseType, 'TypeForm') &&
+            baseType.priv.typeArgs?.length === 1
+        ) {
+            baseType = convertToInstantiable(baseType.priv.typeArgs[0]);
+        }
+
+        const isOwnTemplate = isTypeFunctionOwnTemplateSubscription(node, baseType);
+
+        if (isTypeVar(baseType)) {
+            const bound = baseType.shared.boundType;
+            if (!bound || !typeFunctionEvaluation.isTypeFunctionReference(bound)) {
+                return undefined;
+            }
+        } else if (isInstantiableClass(baseType)) {
+            if (isOwnTemplate) {
+                if (!typeFunctionEvaluation.hasTypeFormReturnSyntax(baseType)) {
+                    return undefined;
+                }
+            } else if (!typeFunctionEvaluation.hasTypeFormReturningClassGetItem(baseType)) {
+                return undefined;
+            }
+        } else {
+            return undefined;
+        }
+
+        const argTypeResults = getTypeArgs(node, flags);
+        if (argTypeResults.some((arg) => arg.typeList)) {
+            return undefined;
+        }
+
+        const result = typeFunctionEvaluation.evaluateSubscription(
+            baseType,
+            argTypeResults.map((arg) => arg.type),
+            node,
+            isOwnTemplate
+        );
+
+        if (!result) {
+            return undefined;
+        }
+
+        return {
+            type: convertTypeExpressionResultToInstantiable(result.type),
+            isIncomplete: result.isIncomplete || baseTypeResult.isIncomplete,
+        };
     }
 
     function getTypeOfIndexWithBaseType(
@@ -5954,6 +6068,16 @@ export function createTypeEvaluator(
         const typeAliasResult = createSpecializedTypeAlias(node, baseTypeResult.type, flags);
         if (typeAliasResult) {
             return typeAliasResult;
+        }
+
+        // Handle declarative type function subscriptions (C[A1, ..., An]).
+        // These are evaluated only in type expressions (or in TypeForm
+        // contexts), never as runtime class subscriptions.
+        if (usage.method === 'get' && (flags & (EvalFlags.TypeExpression | EvalFlags.TypeFormArg)) !== 0) {
+            const typeFunctionResult = tryEvaluateTypeFunctionSubscription(node, baseTypeResult, flags);
+            if (typeFunctionResult) {
+                return typeFunctionResult;
+            }
         }
 
         // Handle the case where Never or NoReturn are being specialized.
@@ -10880,6 +11004,10 @@ export function createTypeEvaluator(
         });
         specializedReturnType = addConditionToType(specializedReturnType, typeCondition, { skipBoundTypeVars: true });
 
+        // Call-site specialization may make open type function applications
+        // concrete; evaluate them now.
+        specializedReturnType = typeFunctionEvaluation.normalize(specializedReturnType, errorNode);
+
         // If the function includes a ParamSpec and the captured signature(s) includes
         // generic types, we may need to apply those solved TypeVars.
         if (paramSpecConstraints.length > 0) {
@@ -12620,6 +12748,15 @@ export function createTypeEvaluator(
                     isIllegalInIsinstance: true,
                 },
             ],
+            [
+                'TypeFormTuple',
+                {
+                    alias: '',
+                    module: 'builtins',
+                    isSpecialForm: true,
+                    isIllegalInIsinstance: true,
+                },
+            ],
         ]);
 
         const aliasMapEntry = specialTypes.get(assignedName);
@@ -13728,6 +13865,20 @@ export function createTypeEvaluator(
                 ) {
                     classType.shared.flags |= ClassTypeFlags.HasCustomClassGetItem;
                 }
+            } else if (
+                classType.shared.typeParams.length > 0 &&
+                classType.shared.fields.has('__class_getitem__') &&
+                typeFunctionEvaluation.isGenericTypeFunctionClass(classType)
+            ) {
+                // A class that returns TypeForm from __class_getitem__ cannot
+                // also declare class type parameters: specialization and
+                // type function application are incompatible meanings for
+                // C[X].
+                addDiagnostic(
+                    DiagnosticRule.reportInvalidTypeForm,
+                    LocMessage.typeFunctionMustNotBeGeneric().format({ name: classType.shared.name }),
+                    node.d.name
+                );
             }
 
             // Determine the effective metaclass.
@@ -20007,6 +20158,15 @@ export function createTypeEvaluator(
         specializeTypeAliasWithDefaults,
         typePromotions,
         updateUsageVariancesRecursive,
+    });
+
+    const typeFunctionEvaluation = createTypeFunctionEvaluator({
+        addDiagnostic,
+        assignType: (destType, srcType) => assignType(destType, srcType),
+        getTupleClassType,
+        getTypingType,
+        getTypeOfMember,
+        printType: (type) => printType(type),
     });
 
     const overrideValidation = createOverrideValidation({

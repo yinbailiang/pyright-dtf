@@ -1414,6 +1414,26 @@
             "message": "\"TypeForm\" accepts a single positional argument",
             "comment": "{Locked='TypeForm'}"
         },
+        "typeFunctionApplicationCallee": {
+            "message": "The callee of a type function application must be a type function class or a type variable whose bound is a type function class",
+            "comment": "{Locked='type function'}"
+        },
+        "typeFunctionExceededStepLimit": {
+            "message": "Type function \"{name}\" exceeded the maximum of {limit} evaluation steps",
+            "comment": "{Locked='type function'}"
+        },
+        "typeFunctionMustNotBeGeneric": {
+            "message": "A class that returns \"TypeForm\" from \"__class_getitem__\" must not declare class type parameters; \"{name}\" is generic",
+            "comment": "{Locked='TypeForm','__class_getitem__'}"
+        },
+        "typeFunctionNoMatchingOverload": {
+            "message": "No \"__class_getitem__\" overload of type function \"{name}\" matches the supplied type arguments \"{args}\"",
+            "comment": "{Locked='__class_getitem__'}"
+        },
+        "typeFunctionUnpackNotTuple": {
+            "message": "The unpacked item in a type function result must evaluate to a tuple type",
+            "comment": "{Locked='type function'}"
+        },
         "typeGuardArgCount": {
             "message": "Expected a single type argument after \"TypeGuard\" or \"TypeIs\"",
             "comment": "{Locked='TypeGuard','TypeIs'}"

@@ -35,8 +35,8 @@ import {
     ClassNode,
     ComprehensionIfNode,
     ComprehensionNode,
-    DelNode,
     DecoratorNode,
+    DelNode,
     DictionaryNode,
     ErrorNode,
     ExceptNode,
@@ -2693,6 +2693,13 @@ export class Checker extends ParseTreeWalker {
             return;
         }
 
+        // Ordered first-match dispatch is part of type function semantics, so
+        // ``__class_getitem__`` overloads that return TypeForm are exempt from
+        // the ordinary value-level overlap rules.
+        if (this._isTypeFunctionClassGetItem(node.d.name.d.value, functionType)) {
+            return;
+        }
+
         for (let i = 0; i < prevOverloads.length; i++) {
             const prevOverload = prevOverloads[i];
             if (this._isOverlappingOverload(functionType, prevOverload, /* partialOverlap */ false)) {
@@ -2742,6 +2749,18 @@ export class Checker extends ParseTreeWalker {
                 break;
             }
         }
+    }
+
+    // Determines whether the function is a declarative type function overload
+    // (a ``__class_getitem__`` whose return type is ``TypeForm``). These use
+    // ordered first-match dispatch rather than value-level overload rules.
+    private _isTypeFunctionClassGetItem(name: string, functionType: FunctionType): boolean {
+        if (name !== '__class_getitem__') {
+            return false;
+        }
+
+        const returnType = FunctionType.getEffectiveReturnType(functionType);
+        return !!returnType && isClassInstance(returnType) && ClassType.isBuiltIn(returnType, 'TypeForm');
     }
 
     // Mypy reports overlapping overload errors on the line that contains the
@@ -3214,12 +3233,15 @@ export class Checker extends ParseTreeWalker {
         }
 
         if (overloads.length === 1) {
-            // There should never be a single overload.
-            this._evaluator.addDiagnostic(
-                DiagnosticRule.reportInconsistentOverload,
-                LocMessage.singleOverload().format({ name }),
-                primaryDecl.node.d.name
-            );
+            // A single TypeForm-returning __class_getitem__ overload is a
+            // valid type function declaration; other single overloads are not.
+            if (!this._isTypeFunctionClassGetItem(name, overloads[0])) {
+                this._evaluator.addDiagnostic(
+                    DiagnosticRule.reportInconsistentOverload,
+                    LocMessage.singleOverload().format({ name }),
+                    primaryDecl.node.d.name
+                );
+            }
         }
 
         // If the file is not a stub and this is the first overload,
