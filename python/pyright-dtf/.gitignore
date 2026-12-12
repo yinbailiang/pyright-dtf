@@ -1,0 +1,4 @@
+# Generated CLI bundle and build outputs.
+src/pyright_dtf/_cli/
+dist/
+LICENSE.txt

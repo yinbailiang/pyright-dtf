@@ -2,9 +2,9 @@
 
 > **DTF preview fork.** This fork adds declarative type functions (type
 > functions via `TypeForm`-returning `__class_getitem__`) to Pyright. Prebuilt
-> CLI and VS Code extension assets are published in the
-> [releases](https://github.com/yinbailiang/pyright-dtf/releases). The upstream
-> project is [microsoft/pyright](https://github.com/microsoft/pyright).
+> CLI, VS Code extension and pip wrapper (`pyright-dtf`) assets are published in
+> the [releases](https://github.com/yinbailiang/pyright-dtf/releases). The
+> upstream project is [microsoft/pyright](https://github.com/microsoft/pyright).
 
 # Static Type Checker for Python
 
