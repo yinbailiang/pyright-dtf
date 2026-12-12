@@ -22,16 +22,16 @@ import { AnalysisResults } from './analyzer/analysis';
 import { PackageTypeReport, TypeKnownStatus } from './analyzer/packageTypeReport';
 import { PackageTypeVerifier } from './analyzer/packageTypeVerifier';
 import { AnalyzerService } from './analyzer/service';
+import { maxSourceFileSize } from './analyzer/sourceFile';
+import { SourceFileInfo } from './analyzer/sourceFileInfo';
 import {
+    ResolvedTypeStubTargetWithSources,
     collectTypeStubSourceFileUris,
     createTypeStubGenerationPlan,
     generateTypeStubFiles,
-    ResolvedTypeStubTargetWithSources,
     resolveTypeStubTarget,
 } from './analyzer/typeStubGeneration';
 import { writeGeneratedTypeStubFiles } from './analyzer/typeStubOutput';
-import { maxSourceFileSize } from './analyzer/sourceFile';
-import { SourceFileInfo } from './analyzer/sourceFileInfo';
 import { initializeDependencies } from './common/asyncInitialization';
 import { ChokidarFileWatcherProvider } from './common/chokidarFileWatcherProvider';
 import { CommandLineOptions as PyrightCommandLineOptions } from './common/commandLineOptions';
@@ -53,7 +53,7 @@ import { Uri } from './common/uri/uri';
 import { getFileSpec, tryStat } from './common/uri/uriUtils';
 import { PyrightFileSystem } from './pyrightFileSystem';
 
-const toolName = 'pyright';
+const toolName = 'pyright-dtf';
 
 type SeverityLevel = 'error' | 'warning' | 'information';
 
