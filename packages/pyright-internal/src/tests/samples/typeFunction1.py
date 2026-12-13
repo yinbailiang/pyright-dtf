@@ -55,6 +55,63 @@ assert_type(cast(list[ToList[int]], None), list[list[int]])
 assert_type(cast(tuple[*Foreach[ToList, int, str]], None), tuple[list[int], list[str]])
 
 
+class Head:
+    @overload
+    @classmethod
+    def __class_getitem__[T, *Rest](cls, args: TypeFormTuple[T, *Rest]) -> TypeForm[T]: ...
+
+    @classmethod
+    def __class_getitem__(cls, args: Any) -> Any:
+        raise NotImplementedError
+
+
+class AtZero:
+    @overload
+    @classmethod
+    def __class_getitem__[T, *Rest](
+        cls, args: TypeFormTuple[Literal[0], T, *Rest]
+    ) -> TypeForm[T]: ...
+
+    @classmethod
+    def __class_getitem__(cls, args: Any) -> Any:
+        raise NotImplementedError
+
+
+type Triple = tuple[int, str, bytes]
+type TripleAlias = Triple
+type NestedTriple = tuple[int, *Triple]
+type Pair[A, B] = tuple[A, B]
+type PairAlias[T] = Pair[T, str]
+type Homogeneous = tuple[int, ...]
+
+# An unpacked fixed-length tuple alias contributes one argument per item.
+assert_type(cast(Head[*Triple], None), int)
+assert_type(cast(AtZero[Literal[0], *Triple], None), int)
+assert_type(cast(AtZero[Literal[0], *tuple[int, str, bytes]], None), int)
+assert_type(cast(AtZero[Literal[0], *TripleAlias], None), int)
+assert_type(cast(AtZero[Literal[0], *NestedTriple], None), int)
+assert_type(cast(AtZero[Literal[0], *Pair[int, str]], None), int)
+assert_type(cast(AtZero[Literal[0], *PairAlias[int]], None), int)
+assert_type(cast(AtZero[Literal[0], *Triple, *Triple], None), int)
+assert_type(cast(Head[*TripleAlias], None), int)
+assert_type(cast(Head[*NestedTriple], None), int)
+assert_type(cast(Foreach[ToList, *Triple], None), tuple[list[int], list[str], list[bytes]])
+assert_type(cast(Lists[*Triple], None), tuple[list[int], list[str], list[bytes]])
+assert_type(cast(ToList[*tuple[int]], None), list[int])
+
+# An unbounded tuple cannot be expanded eagerly; the application stays opaque.
+assert_type(cast(Head[*Homogeneous], None), Head[*Homogeneous])
+assert_type(cast(AtZero[Literal[0], *Homogeneous], None), AtZero[Literal[0], *Homogeneous])
+
+
+def open_spread[*Ts](value: AtZero[Literal[0], *Ts]) -> None:
+    assert_type(value, AtZero[Literal[0], *Ts])
+
+
+def bound_spread[T: tuple[int, str]](value: AtZero[Literal[0], *T]) -> None:
+    assert_type(value, AtZero[Literal[0], *T])
+
+
 class ToUnion:
     @classmethod
     def __class_getitem__[T1, T2](cls, args: TypeFormTuple[T1, T2]) -> TypeForm[T1 | T2]:
@@ -87,6 +144,8 @@ type Unions[*Ts] = Fold[ToUnion, *Ts]
 
 assert_type(cast(Fold[ToUnion, int, str], None), int | str)
 assert_type(cast(Fold[ToUnion, int, str, bytes], None), int | str | bytes)
+assert_type(cast(Fold[ToUnion, *Triple], None), int | str | bytes)
+assert_type(cast(Unions[*Triple], None), int | str | bytes)
 assert_type(cast(Unions[int, str], None), int | str)
 assert_type(cast(Unions[int], None), int)
 assert_type(cast(Fold[ToUnion], None), Never)

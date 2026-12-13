@@ -40,6 +40,7 @@ import {
     isTypeVar,
     isTypeVarTuple,
     isUnion,
+    isUnpacked,
     isUnpackedTypeVarTuple,
     OverloadedType,
     TupleTypeArg,
@@ -60,8 +61,29 @@ import {
 } from '../typeUtils';
 
 // The proposal requires every implementation to allow at least 256 type
-// function application steps.
-const maxTypeFunctionApplicationSteps = 256;
+// function application steps. The default is higher so recursive type-level
+// arithmetic (for example, Peano-encoded Add/Get) has room to evaluate.
+// PYRIGHT_DTF_TYPE_FUNCTION_STEP_LIMIT can raise it further; values below the
+// proposal minimum are ignored.
+const minTypeFunctionApplicationSteps = 256;
+const defaultMaxTypeFunctionApplicationSteps = 4096;
+
+function getMaxTypeFunctionApplicationSteps(): number {
+    const envValue = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+        ?.PYRIGHT_DTF_TYPE_FUNCTION_STEP_LIMIT;
+    const parsed = envValue !== undefined ? Number(envValue) : Number.NaN;
+    if (Number.isFinite(parsed) && parsed >= minTypeFunctionApplicationSteps) {
+        return Math.floor(parsed);
+    }
+    return defaultMaxTypeFunctionApplicationSteps;
+}
+
+const maxTypeFunctionApplicationSteps = getMaxTypeFunctionApplicationSteps();
+
+// Evaluation is recursive, so the step limit alone can overflow the JS call
+// stack before it is reached. Keep a separate depth cap; each step uses roughly
+// three stack frames.
+const maxTypeFunctionRecursionDepth = 512;
 
 const typeFormName = 'TypeForm';
 const typeFormTupleName = 'TypeFormTuple';
@@ -89,6 +111,7 @@ export interface TypeFunctionSubscriptionResult {
 
 interface EvaluationState {
     steps: number;
+    depth: number;
     reportedStepLimit: boolean;
     errorNode: ParseNode;
 }
@@ -665,7 +688,11 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
 
             if (isClassInstance(type) && type.priv.isUnpacked) {
                 const packed = ClassType.cloneForPacked(type);
-                if (isTupleClass(packed) && packed.priv.tupleTypeArgs) {
+                if (
+                    isTupleClass(packed) &&
+                    packed.priv.tupleTypeArgs &&
+                    !packed.priv.tupleTypeArgs.some((entry) => entry.isUnbounded)
+                ) {
                     packed.priv.tupleTypeArgs.forEach((entry) => addEntry(entry.type));
                 } else {
                     // An unpacked application or other type with unknown
@@ -687,6 +714,43 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
         instArgsType.priv.tupleTypeArgs.forEach((entry) => addEntry(entry.type));
 
         return { args, isOpen };
+    }
+
+    // Subscription arguments arrive as one type per comma-separated entry. An
+    // unpacked fixed-length tuple (for example ``Get[0, *Some]`` where
+    // ``Some = tuple[A, B, C]``) therefore still occupies a single argument
+    // slot at this point. Expand those entries before overload matching so the
+    // type function sees the same argument list as an explicit spread.
+    function expandUnpackedSubscriptionArgs(args: Type[]): { args: Type[]; isOpen: boolean } {
+        const expanded: Type[] = [];
+        let isOpen = false;
+
+        const addArg = (arg: Type) => {
+            if (!isUnpacked(arg)) {
+                expanded.push(arg);
+                return;
+            }
+
+            const instArg = convertToInstance(arg);
+            if (
+                isClassInstance(instArg) &&
+                isTupleClass(instArg) &&
+                instArg.priv.tupleTypeArgs &&
+                !isOpenType(instArg) &&
+                !instArg.priv.tupleTypeArgs.some((entry) => entry.isUnbounded)
+            ) {
+                instArg.priv.tupleTypeArgs.forEach((entry) => addArg(entry.type));
+                return;
+            }
+
+            // An unknown-length unpack cannot be expanded eagerly. Keep the
+            // application opaque so that a later substitution can evaluate it
+            // once the type variable tuple is bound.
+            isOpen = true;
+        };
+
+        args.forEach(addArg);
+        return { args: expanded, isOpen };
     }
 
     function reportExceededStepLimit(state: EvaluationState, classType: ClassType) {
@@ -731,6 +795,25 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
             return AnyType.create();
         }
 
+        if (state.depth >= maxTypeFunctionRecursionDepth) {
+            reportExceededStepLimit(state, classType);
+            return AnyType.create();
+        }
+
+        state.depth++;
+        try {
+            return evaluateWithOverloadsCore(classType, overloadInfos, args, state);
+        } finally {
+            state.depth--;
+        }
+    }
+
+    function evaluateWithOverloadsCore(
+        classType: ClassType,
+        overloadInfos: TypeFunctionOverloadInfo[],
+        args: Type[],
+        state: EvaluationState
+    ): Type {
         if (args.some((arg) => isOpenType(convertToInstance(arg)))) {
             return createTypeFunctionApplication(
                 state.errorNode,
@@ -1005,7 +1088,7 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
     }
 
     function createState(errorNode: ParseNode): EvaluationState {
-        return { steps: 0, reportedStepLimit: false, errorNode };
+        return { steps: 0, depth: 0, reportedStepLimit: false, errorNode };
     }
 
     // Entry point for a type expression ``C[A1, ..., An]`` where ``C`` is a
@@ -1073,11 +1156,23 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
             return undefined;
         }
 
+        const expandedArgs = expandUnpackedSubscriptionArgs(argTypes);
+        if (expandedArgs.isOpen) {
+            return {
+                type: createTypeFunctionApplication(
+                    errorNode,
+                    convertToInstance(baseType),
+                    argTypes.map((arg) => convertToInstance(arg))
+                ),
+                isIncomplete: false,
+            };
+        }
+
         const state = createState(errorNode);
         const evaluated = evaluateWithOverloads(
             baseType,
             overloadInfos,
-            argTypes.map((arg) => convertToInstance(arg)),
+            expandedArgs.args.map((arg) => convertToInstance(arg)),
             state
         );
 
