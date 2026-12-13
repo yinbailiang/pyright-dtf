@@ -77,12 +77,63 @@ class AtZero:
         raise NotImplementedError
 
 
+class FirstOf:
+    @overload
+    @classmethod
+    def __class_getitem__[T, *Rest](
+        cls, args: TypeForm[tuple[T, *Rest]]
+    ) -> TypeForm[T]: ...
+
+    @classmethod
+    def __class_getitem__(cls, args: Any) -> Any:
+        raise NotImplementedError
+
+
+class LastOf:
+    @overload
+    @classmethod
+    def __class_getitem__[T, *Rest](
+        cls, args: TypeForm[tuple[*Rest, T]]
+    ) -> TypeForm[T]: ...
+
+    @classmethod
+    def __class_getitem__(cls, args: Any) -> Any:
+        raise NotImplementedError
+
+
+class Box[*Ts]: ...
+
+
+class FirstBox:
+    @overload
+    @classmethod
+    def __class_getitem__[T, *Rest](
+        cls, args: TypeForm[Box[T, *Rest]]
+    ) -> TypeForm[T]: ...
+
+    @classmethod
+    def __class_getitem__(cls, args: Any) -> Any:
+        raise NotImplementedError
+
+
 type Triple = tuple[int, str, bytes]
 type TripleAlias = Triple
 type NestedTriple = tuple[int, *Triple]
 type Pair[A, B] = tuple[A, B]
 type PairAlias[T] = Pair[T, str]
 type Homogeneous = tuple[int, ...]
+type Boxed = Box[int, str, bytes]
+
+# Nested tuple patterns can capture a variadic tail of the tuple type.
+assert_type(cast(FirstOf[Triple], None), int)
+assert_type(cast(FirstOf[TripleAlias], None), int)
+assert_type(cast(FirstOf[NestedTriple], None), int)
+assert_type(cast(LastOf[Triple], None), bytes)
+assert_type(cast(LastOf[TripleAlias], None), bytes)
+assert_type(cast(LastOf[NestedTriple], None), bytes)
+
+# Generic class type arguments use the same variadic sequence matcher.
+assert_type(cast(FirstBox[Boxed], None), int)
 
 # An unpacked fixed-length tuple alias contributes one argument per item.
 assert_type(cast(Head[*Triple], None), int)

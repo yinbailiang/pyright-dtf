@@ -28,6 +28,7 @@ import {
     AnyType,
     ClassType,
     combineTypes,
+    FunctionParam,
     FunctionType,
     isAnyOrUnknown,
     isClassInstance,
@@ -470,58 +471,8 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
             const patternParams = pattern.shared.parameters.filter((param) => !isPositionOnlySeparator(param));
             const actualParams = actual.shared.parameters.filter((param) => !isPositionOnlySeparator(param));
 
-            // A trailing ``*Rest`` parameter captures the remaining actual
-            // parameters. This is how a variadic Callable pattern such as
-            // ``Callable[[First, *Rest], R]`` is matched.
-            const variadicIndex = patternParams.findIndex((param) => isUnpackedTypeVarTuple(param._type));
-            const tailCount = variadicIndex >= 0 ? patternParams.length - variadicIndex - 1 : 0;
-
-            if (variadicIndex < 0) {
-                if (patternParams.length !== actualParams.length) {
-                    return false;
-                }
-            } else if (actualParams.length < variadicIndex + tailCount) {
+            if (!matchFunctionParameters(patternParams, actualParams, bindings)) {
                 return false;
-            }
-
-            const prefixCount = variadicIndex < 0 ? patternParams.length : variadicIndex;
-            for (let i = 0; i < prefixCount; i++) {
-                if (patternParams[i].category !== actualParams[i].category) {
-                    return false;
-                }
-                if (!matchTypePattern(patternParams[i]._type, actualParams[i]._type, bindings)) {
-                    return false;
-                }
-            }
-
-            if (variadicIndex >= 0) {
-                for (let i = 0; i < tailCount; i++) {
-                    const patternParam = patternParams[variadicIndex + 1 + i];
-                    const actualParam = actualParams[actualParams.length - tailCount + i];
-                    if (patternParam.category !== actualParam.category) {
-                        return false;
-                    }
-                    if (!matchTypePattern(patternParam._type, actualParam._type, bindings)) {
-                        return false;
-                    }
-                }
-
-                const captured = actualParams.slice(variadicIndex, actualParams.length - tailCount);
-                if (captured.some((param) => param.category !== ParamCategory.Simple)) {
-                    return false;
-                }
-
-                const variadicTypeVar = patternParams[variadicIndex]._type;
-                if (!isTypeVarTuple(variadicTypeVar)) {
-                    return false;
-                }
-                bindings.setType(
-                    variadicTypeVar,
-                    getArgumentListType(
-                        captured.map((param) => convertToInstance(param._type)),
-                        true
-                    )
-                );
             }
         }
 
@@ -533,8 +484,164 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
         return matchTypePattern(patternReturn, actualReturn, bindings);
     }
 
-    // Matches a single pattern slot against an argument type, binding type
-    // variables along the way.
+    interface SequencePatternSpec<T> {
+        isVariadic: (item: T) => boolean;
+        matchItem: (pattern: T, actual: T, bindings: ConstraintSolution) => boolean;
+        bindVariadic: (pattern: T, captured: T[], bindings: ConstraintSolution) => boolean;
+        allowEmptyVariadicCapture: boolean;
+    }
+
+    // Matches a sequence containing at most one variadic slot. This is the
+    // shared engine for TypeFormTuple arguments, tuple elements, generic type
+    // arguments, and Callable parameters.
+    function matchSequencePattern<T>(
+        patternItems: readonly T[],
+        actualItems: readonly T[],
+        spec: SequencePatternSpec<T>,
+        bindings: ConstraintSolution
+    ): boolean {
+        const variadicIndex = patternItems.findIndex((item) => spec.isVariadic(item));
+
+        if (variadicIndex < 0) {
+            if (patternItems.length !== actualItems.length) {
+                return false;
+            }
+
+            return patternItems.every((item, index) => spec.matchItem(item, actualItems[index], bindings));
+        }
+
+        for (let i = variadicIndex + 1; i < patternItems.length; i++) {
+            if (spec.isVariadic(patternItems[i])) {
+                return false;
+            }
+        }
+
+        const tailCount = patternItems.length - variadicIndex - 1;
+        if (actualItems.length < variadicIndex + tailCount) {
+            return false;
+        }
+
+        for (let i = 0; i < variadicIndex; i++) {
+            if (!spec.matchItem(patternItems[i], actualItems[i], bindings)) {
+                return false;
+            }
+        }
+
+        const tailStart = actualItems.length - tailCount;
+        for (let i = 0; i < tailCount; i++) {
+            if (!spec.matchItem(patternItems[variadicIndex + 1 + i], actualItems[tailStart + i], bindings)) {
+                return false;
+            }
+        }
+
+        const captured = actualItems.slice(variadicIndex, tailStart);
+        if (captured.length === 0 && patternItems.length === 1 && !spec.allowEmptyVariadicCapture) {
+            return false;
+        }
+
+        return spec.bindVariadic(patternItems[variadicIndex], captured, bindings);
+    }
+
+    function bindTypeVarTuple(variadicType: Type, capturedTypes: Type[], bindings: ConstraintSolution): boolean {
+        if (!isTypeVarTuple(variadicType)) {
+            return false;
+        }
+
+        const capturedType = getArgumentListType(
+            capturedTypes.map((type) => convertToInstance(type)),
+            /* isUnpacked */ true
+        );
+        const existingBinding = bindings.getMainSolutionSet().getType(variadicType);
+        if (existingBinding) {
+            return isTypeSame(existingBinding, capturedType);
+        }
+
+        bindings.setType(variadicType, capturedType);
+        return true;
+    }
+
+    function matchTypeSequence(
+        patternTypes: Type[],
+        actualTypes: Type[],
+        bindings: ConstraintSolution,
+        allowEmptyVariadicCapture: boolean
+    ): boolean {
+        return matchSequencePattern(
+            patternTypes,
+            actualTypes,
+            {
+                isVariadic: (type) => isTypeVarTuple(type) || isUnpackedTypeVarTuple(convertToInstance(type)),
+                matchItem: (pattern, actual, bindings) => matchTypePattern(pattern, actual, bindings),
+                bindVariadic: (variadic, captured, bindings) => bindTypeVarTuple(variadic, captured, bindings),
+                allowEmptyVariadicCapture,
+            },
+            bindings
+        );
+    }
+
+    // Matches the elements of a tuple pattern against a tuple type. A
+    // TypeVarTuple inside the pattern captures any number of concrete tuple
+    // elements, mirroring the behavior of TypeFormTuple at the top level.
+    function matchTuplePatternArgs(
+        patternArgs: TupleTypeArg[],
+        actualArgs: TupleTypeArg[],
+        bindings: ConstraintSolution
+    ): boolean {
+        return matchSequencePattern(
+            patternArgs,
+            actualArgs,
+            {
+                isVariadic: (arg) => isTypeVarTuple(arg.type),
+                matchItem: (pattern, actual, bindings) => {
+                    if (pattern.isUnbounded !== actual.isUnbounded) {
+                        return false;
+                    }
+                    return matchTypePattern(pattern.type, actual.type, bindings);
+                },
+                bindVariadic: (pattern, captured, bindings) => {
+                    if (captured.some((arg) => arg.isUnbounded)) {
+                        return false;
+                    }
+                    return bindTypeVarTuple(
+                        pattern.type,
+                        captured.map((arg) => arg.type),
+                        bindings
+                    );
+                },
+                allowEmptyVariadicCapture: true,
+            },
+            bindings
+        );
+    }
+
+    function matchFunctionParameters(
+        patternParams: FunctionParam[],
+        actualParams: FunctionParam[],
+        bindings: ConstraintSolution
+    ): boolean {
+        return matchSequencePattern(
+            patternParams,
+            actualParams,
+            {
+                isVariadic: (param) => isUnpackedTypeVarTuple(param._type),
+                matchItem: (pattern, actual, bindings) =>
+                    pattern.category === actual.category && matchTypePattern(pattern._type, actual._type, bindings),
+                bindVariadic: (pattern, captured, bindings) => {
+                    if (captured.some((param) => param.category !== ParamCategory.Simple)) {
+                        return false;
+                    }
+                    return bindTypeVarTuple(
+                        pattern._type,
+                        captured.map((param) => param._type),
+                        bindings
+                    );
+                },
+                allowEmptyVariadicCapture: true,
+            },
+            bindings
+        );
+    }
+
     function matchTypePattern(pattern: Type, actual: Type, bindings: ConstraintSolution): boolean {
         if (isTypeVar(pattern)) {
             if (isTypeVarTuple(pattern) || isParamSpec(pattern)) {
@@ -583,19 +690,11 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
             if (isTupleClass(instPattern) || isTupleClass(instActual)) {
                 const patternArgs = instPattern.priv.tupleTypeArgs;
                 const actualArgs = instActual.priv.tupleTypeArgs;
-                if (!patternArgs || !actualArgs || patternArgs.length !== actualArgs.length) {
+                if (!patternArgs || !actualArgs) {
                     return false;
                 }
 
-                return patternArgs.every((patternArg, index) => {
-                    if (patternArg.isUnbounded !== actualArgs[index].isUnbounded) {
-                        return false;
-                    }
-                    if (isTypeVarTuple(patternArg.type)) {
-                        return isTypeSame(patternArg.type, actualArgs[index].type);
-                    }
-                    return matchTypePattern(patternArg.type, actualArgs[index].type, bindings);
-                });
+                return matchTuplePatternArgs(patternArgs, actualArgs, bindings);
             }
 
             const patternArgs = instPattern.priv.typeArgs;
@@ -604,11 +703,11 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
             }
 
             const actualArgs = instActual.priv.typeArgs;
-            if (!actualArgs || actualArgs.length !== patternArgs.length) {
+            if (!actualArgs) {
                 return false;
             }
 
-            return patternArgs.every((patternArg, index) => matchTypePattern(patternArg, actualArgs[index], bindings));
+            return matchTypeSequence(patternArgs, actualArgs, bindings, /* allowEmptyVariadicCapture */ true);
         }
 
         return false;
@@ -618,57 +717,9 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
     // trailing (or interior) TypeVarTuple captures a variable number of
     // arguments.
     function matchArgList(slots: Type[], args: Type[], bindings: ConstraintSolution): boolean {
-        const variadicIndex = slots.findIndex(
-            (slot) => isUnpackedTypeVarTuple(convertToInstance(slot)) || isTypeVarTuple(slot)
-        );
-
-        if (variadicIndex < 0) {
-            if (slots.length !== args.length) {
-                return false;
-            }
-
-            return slots.every((slot, index) => matchTypePattern(slot, args[index], bindings));
-        }
-
-        const tailCount = slots.length - variadicIndex - 1;
-        if (args.length < variadicIndex + tailCount) {
-            return false;
-        }
-
-        for (let i = 0; i < variadicIndex; i++) {
-            if (!matchTypePattern(slots[i], args[i], bindings)) {
-                return false;
-            }
-        }
-
-        const tailStart = args.length - tailCount;
-        for (let i = 0; i < tailCount; i++) {
-            if (!matchTypePattern(slots[variadicIndex + 1 + i], args[tailStart + i], bindings)) {
-                return false;
-            }
-        }
-
-        const captured = args.slice(variadicIndex, tailStart);
-
         // The proposal gives ``TypeFormTuple[*Ts]`` with an empty capture no
         // meaning: a subscription always supplies at least one argument.
-        if (captured.length === 0 && slots.length === 1) {
-            return false;
-        }
-
-        const variadicTypeVar = slots[variadicIndex];
-        if (!isTypeVarTuple(variadicTypeVar)) {
-            return false;
-        }
-
-        bindings.setType(
-            variadicTypeVar,
-            getArgumentListType(
-                captured.map((t) => convertToInstance(t)),
-                true
-            )
-        );
-        return true;
+        return matchTypeSequence(slots, args, bindings, /* allowEmptyVariadicCapture */ false);
     }
 
     function expandArgumentList(argsType: Type): { args: Type[]; isOpen: boolean } {
