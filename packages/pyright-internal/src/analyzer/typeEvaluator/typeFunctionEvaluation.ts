@@ -35,6 +35,7 @@ import {
     isInstantiableClass,
     isOverloaded,
     isParamSpec,
+    isPositionOnlySeparator,
     isTypeSame,
     isTypeVar,
     isTypeVarTuple,
@@ -51,6 +52,7 @@ import {
     ClassMember,
     convertToInstance,
     convertToInstantiable,
+    convertTypeToParamSpecValue,
     isTupleClass,
     lookUpClassMember,
     MemberAccessFlags,
@@ -427,6 +429,46 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
         return true;
     }
 
+    // Matches a ``Callable[...]`` pattern against an actual function type.
+    // A ParamSpec pattern (``Callable[P, R]``) captures the entire parameter
+    // list; a concrete parameter list is matched slot by slot.
+    function matchFunctionPattern(pattern: FunctionType, actual: FunctionType, bindings: ConstraintSolution): boolean {
+        const paramSpec = FunctionType.getParamSpecFromArgsKwargs(pattern);
+        if (paramSpec) {
+            const paramSpecValue = convertTypeToParamSpecValue(actual);
+            const existing = bindings.getMainSolutionSet().getType(paramSpec);
+            if (existing) {
+                return isTypeSame(existing, paramSpecValue);
+            }
+            bindings.setType(paramSpec, paramSpecValue);
+        } else if (!FunctionType.isGradualCallableForm(pattern)) {
+            // Ignore the synthetic positional-only separator when comparing
+            // parameter lists; it is an implementation detail of Callable.
+            const patternParams = pattern.shared.parameters.filter((param) => !isPositionOnlySeparator(param));
+            const actualParams = actual.shared.parameters.filter((param) => !isPositionOnlySeparator(param));
+            if (patternParams.length !== actualParams.length) {
+                return false;
+            }
+
+            for (let i = 0; i < patternParams.length; i++) {
+                if (patternParams[i].category !== actualParams[i].category) {
+                    return false;
+                }
+
+                if (!matchTypePattern(patternParams[i]._type, actualParams[i]._type, bindings)) {
+                    return false;
+                }
+            }
+        }
+
+        const patternReturn = FunctionType.getEffectiveReturnType(pattern);
+        const actualReturn = FunctionType.getEffectiveReturnType(actual);
+        if (!patternReturn || !actualReturn) {
+            return true;
+        }
+        return matchTypePattern(patternReturn, actualReturn, bindings);
+    }
+
     // Matches a single pattern slot against an argument type, binding type
     // variables along the way.
     function matchTypePattern(pattern: Type, actual: Type, bindings: ConstraintSolution): boolean {
@@ -462,6 +504,10 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
             (isClassInstance(instActual) && instActual.priv.literalValue !== undefined)
         ) {
             return false;
+        }
+
+        if (isFunction(instPattern) && isFunction(instActual)) {
+            return matchFunctionPattern(instPattern, instActual, bindings);
         }
 
         if (isClassInstance(instPattern) && isClassInstance(instActual)) {

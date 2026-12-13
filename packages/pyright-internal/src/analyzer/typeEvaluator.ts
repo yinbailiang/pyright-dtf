@@ -5971,6 +5971,10 @@ export function createTypeEvaluator(
                 );
             }
 
+            if (isFunction(subtype)) {
+                return FunctionType.cloneAsInstantiable(subtype);
+            }
+
             if (isTypeVar(subtype)) {
                 return TypeVarType.cloneAsInstantiable(subtype);
             }

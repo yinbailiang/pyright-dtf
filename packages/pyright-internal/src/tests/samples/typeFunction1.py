@@ -3,6 +3,7 @@
 
 from typing import (
     Any,
+    Callable,
     Literal,
     Never,
     Protocol,
@@ -165,3 +166,32 @@ def spread[*Ts](xs: tuple[*Ts]) -> Unions[*Ts]:
 
 assert_type(spread((1,)), int)
 assert_type(spread((1, "s")), int | str)
+
+
+class Compose:
+    @classmethod
+    def __class_getitem__[**P, R1, R2](
+        cls, args: TypeFormTuple[Callable[P, R1], Callable[[R1], R2]]
+    ) -> TypeForm[Callable[P, R2]]:
+        raise NotImplementedError
+
+
+def int_to_str(value: int) -> str: ...
+def str_to_bytes(value: str) -> bytes: ...
+
+
+type Composed = Compose[Callable[[int], str], Callable[[str], bytes]]
+
+
+def compose_concrete() -> Composed:
+    raise NotImplementedError
+
+
+assert_type(compose_concrete(), Callable[[int], bytes])
+
+
+def compose[T1, T2](f: T1, g: T2) -> Compose[T1, T2]:
+    raise NotImplementedError
+
+
+composed: Callable[[int], bytes] = compose(int_to_str, str_to_bytes)
