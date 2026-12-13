@@ -34,7 +34,9 @@ For more information, refer to [PyCharm documentation](https://www.jetbrains.com
 #### Python Package
 The pip wrapper for this fork is published from the
 [pyright-dtf-python repository](https://github.com/yinbailiang/pyright-dtf-python).
-The wheel bundles the matching `pyright-dtf` CLI and requires a Node.js runtime.
+The wheel bundles the matching `pyright-dtf` CLI. Like upstream pyright, it uses
+an existing Node.js runtime when available and otherwise installs a private Node
+with `nodeenv` on first run.
 
 `pip install pyright-dtf`
 
