@@ -501,9 +501,7 @@ describe('mypy_primer analysis', () => {
     test.each(['current', 'changed head', 'closed', 'different head repository'])(
         'raw commenter resolves %s PRs with a prototype-backed Actions context',
         async (state) => {
-            const workflow = parseDocument(
-                readFileSync(join(__dirname, '../../../../.github/workflows/mypy_primer_comment.yaml'), 'utf8')
-            );
+            const workflow = parseDocument(readFileSync(join(__dirname, 'fixtures/mypy_primer_comment.yaml'), 'utf8'));
             const steps = workflow.getIn(['jobs', 'comment', 'steps'], true);
             if (!isSeq(steps)) {
                 throw new Error('Missing raw commenter steps');
@@ -1695,9 +1693,7 @@ describe('mypy_primer analysis', () => {
     });
 
     test('compiled completion step rejects no-op output and accepts a submitted report', () => {
-        const workflow = parseDocument(
-            readFileSync(join(__dirname, '../../../../.github/workflows/mypy-primer-analysis.lock.yml'), 'utf8')
-        );
+        const workflow = parseDocument(readFileSync(join(__dirname, 'fixtures/mypy-primer-analysis.lock.yml'), 'utf8'));
         const steps = workflow.getIn(['jobs', 'agent', 'steps'], true);
         if (!isSeq(steps)) {
             throw new Error('Missing agent steps');
@@ -1843,7 +1839,7 @@ describe('mypy_primer analysis', () => {
         'compiled collector accepts %s source context',
         async (eventName) => {
             const workflow = parseDocument(
-                readFileSync(join(__dirname, '../../../../.github/workflows/mypy-primer-analysis.lock.yml'), 'utf8')
+                readFileSync(join(__dirname, 'fixtures/mypy-primer-analysis.lock.yml'), 'utf8')
             );
             const steps = workflow.getIn(['jobs', 'collect', 'steps'], true);
             if (!isSeq(steps)) {
@@ -1895,9 +1891,7 @@ describe('mypy_primer analysis', () => {
     );
 
     test('compiled manual preview is read-only and isolated from publication', async () => {
-        const workflow = parseDocument(
-            readFileSync(join(__dirname, '../../../../.github/workflows/mypy-primer-analysis.lock.yml'), 'utf8')
-        );
+        const workflow = parseDocument(readFileSync(join(__dirname, 'fixtures/mypy-primer-analysis.lock.yml'), 'utf8'));
         const inputs = workflow.getIn(['on', 'workflow_dispatch', 'inputs'], true);
         const preview = workflow.getIn(['jobs', 'preview'], true);
         if (!isMap(inputs) || !isMap(preview)) {
@@ -1992,9 +1986,7 @@ describe('mypy_primer analysis', () => {
 
     test('compiled ingestion permits typing citations without expanding network access', () => {
         const source = parseDocument(
-            readFileSync(join(__dirname, '../../../../.github/workflows/mypy-primer-analysis.md'), 'utf8').split(
-                /^---\r?$/m
-            )[1]
+            readFileSync(join(__dirname, 'fixtures/mypy-primer-analysis.md'), 'utf8').split(/^---\r?$/m)[1]
         );
         const networkDomains = source.getIn(['network', 'allowed'], true);
         const outputDomains = source.getIn(['safe-outputs', 'allowed-domains'], true);
@@ -2003,9 +1995,7 @@ describe('mypy_primer analysis', () => {
         }
         expect(networkDomains.toJSON()).toStrictEqual(['defaults', 'github']);
         expect(outputDomains.toJSON()).toStrictEqual(['typing.python.org']);
-        const workflow = parseDocument(
-            readFileSync(join(__dirname, '../../../../.github/workflows/mypy-primer-analysis.lock.yml'), 'utf8')
-        );
+        const workflow = parseDocument(readFileSync(join(__dirname, 'fixtures/mypy-primer-analysis.lock.yml'), 'utf8'));
         const steps = workflow.getIn(['jobs', 'agent', 'steps'], true);
         if (!isSeq(steps)) {
             throw new Error('Missing agent steps');
@@ -2071,10 +2061,7 @@ describe('mypy_primer analysis', () => {
     });
 
     test('compiled workflow runtime matches the compiler resolution lock', () => {
-        const content = readFileSync(
-            join(__dirname, '../../../../.github/workflows/mypy-primer-analysis.lock.yml'),
-            'utf8'
-        );
+        const content = readFileSync(join(__dirname, 'fixtures/mypy-primer-analysis.lock.yml'), 'utf8');
         const metadata = parseDocument(content.split('\n')[0].replace('# gh-aw-metadata: ', ''));
         const compilerVersion = metadata.get('compiler_version');
         expect(compilerVersion).toMatch(/^v\d+\.\d+\.\d+$/);
@@ -2094,9 +2081,7 @@ describe('mypy_primer analysis', () => {
     });
 
     test('compiled workflow keeps the agent read-only and gates publication on threat detection', () => {
-        const workflow = parseDocument(
-            readFileSync(join(__dirname, '../../../../.github/workflows/mypy-primer-analysis.lock.yml'), 'utf8')
-        );
+        const workflow = parseDocument(readFileSync(join(__dirname, 'fixtures/mypy-primer-analysis.lock.yml'), 'utf8'));
         for (const job of ['agent', 'collect']) {
             expect(workflow.getIn(['jobs', job, 'permissions', 'pull-requests'])).toBe('read');
             expect(workflow.getIn(['jobs', job, 'permissions', 'contents'])).toBe('read');
@@ -2115,9 +2100,7 @@ describe('mypy_primer analysis', () => {
 
     test('compiled workflow exposes GitHub and safe outputs through MCP without CLI-only instructions', () => {
         const source = parseDocument(
-            readFileSync(join(__dirname, '../../../../.github/workflows/mypy-primer-analysis.md'), 'utf8').split(
-                /^---\r?$/m
-            )[1]
+            readFileSync(join(__dirname, 'fixtures/mypy-primer-analysis.md'), 'utf8').split(/^---\r?$/m)[1]
         );
         expect(source.getIn(['tools', 'cli-proxy'])).toBe(false);
         expect(source.getIn(['tools', 'bash'])).toBe(false);
@@ -2133,10 +2116,7 @@ describe('mypy_primer analysis', () => {
         expect(source.getIn(['engine', 'version'])).toBe('1.0.80');
         expect(source.getIn(['engine', 'harness'])).toBe('mypyPrimerCopilotHarness.cjs');
 
-        const content = readFileSync(
-            join(__dirname, '../../../../.github/workflows/mypy-primer-analysis.lock.yml'),
-            'utf8'
-        );
+        const content = readFileSync(join(__dirname, 'fixtures/mypy-primer-analysis.lock.yml'), 'utf8');
         const metadata = parseDocument(content.split('\n')[0].replace('# gh-aw-metadata: ', ''));
         expect(metadata.get('compiler_version')).toBe('v0.88.7');
         expect(metadata.getIn(['engine_versions', 'copilot'])).toBe('1.0.80');
