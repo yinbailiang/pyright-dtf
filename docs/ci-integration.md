@@ -57,7 +57,7 @@ Add the hook to your `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/yinbailiang/pyright-dtf-python
-    rev: v1.1.415
+    rev: v1.1.415.post1
     hooks:
       - id: pyright-dtf
 ```
