@@ -195,3 +195,47 @@ def compose[T1, T2](f: T1, g: T2) -> Compose[T1, T2]:
 
 
 composed: Callable[[int], bytes] = compose(int_to_str, str_to_bytes)
+
+
+# Curry is recursive: the first overload peels off one positional parameter
+# and the second terminates at an empty parameter list, so any arity works.
+class Curry:
+    @overload
+    @classmethod
+    def __class_getitem__[First, *Rest, Ret](
+        cls, args: TypeForm[Callable[[First, *Rest], Ret]]
+    ) -> TypeForm[Callable[[First], Curry[Callable[[*Rest], Ret]]]]: ...
+
+    @overload
+    @classmethod
+    def __class_getitem__[Ret](cls, args: TypeForm[Callable[[], Ret]]) -> TypeForm[Ret]: ...
+
+    @classmethod
+    def __class_getitem__(cls, args: Any) -> Any:
+        raise NotImplementedError
+
+
+assert_type(
+    cast(Curry[Callable[[int, str, bytes], bool]], None),
+    Callable[[int], Callable[[str], Callable[[bytes], bool]]],
+)
+
+
+def curry[**P, R](fn: Callable[P, R]) -> Curry[Callable[P, R]]:
+    raise NotImplementedError
+
+
+def int_to_bool(value: int) -> bool: ...
+def format3(a: int, b: str, c: bytes) -> bool: ...
+def format4(a: int, b: str, c: bytes, d: float) -> bool: ...
+
+
+assert_type(curry(int_to_bool), Callable[[int], bool])
+assert_type(curry(int_to_str), Callable[[int], str])
+assert_type(
+    curry(format3), Callable[[int], Callable[[str], Callable[[bytes], bool]]]
+)
+assert_type(
+    curry(format4),
+    Callable[[int], Callable[[str], Callable[[bytes], Callable[[float], bool]]]],
+)

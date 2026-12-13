@@ -21,7 +21,7 @@
 
 import { DiagnosticRule } from '../../common/diagnosticRules';
 import { LocMessage } from '../../localization/localize';
-import { ParseNode, ParseNodeType } from '../../parser/parseNodes';
+import { ParamCategory, ParseNode, ParseNodeType } from '../../parser/parseNodes';
 import { ConstraintSolution } from '../constraintSolution';
 import { DeclarationType } from '../declaration';
 import {
@@ -446,18 +446,59 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
             // parameter lists; it is an implementation detail of Callable.
             const patternParams = pattern.shared.parameters.filter((param) => !isPositionOnlySeparator(param));
             const actualParams = actual.shared.parameters.filter((param) => !isPositionOnlySeparator(param));
-            if (patternParams.length !== actualParams.length) {
+
+            // A trailing ``*Rest`` parameter captures the remaining actual
+            // parameters. This is how a variadic Callable pattern such as
+            // ``Callable[[First, *Rest], R]`` is matched.
+            const variadicIndex = patternParams.findIndex((param) => isUnpackedTypeVarTuple(param._type));
+            const tailCount = variadicIndex >= 0 ? patternParams.length - variadicIndex - 1 : 0;
+
+            if (variadicIndex < 0) {
+                if (patternParams.length !== actualParams.length) {
+                    return false;
+                }
+            } else if (actualParams.length < variadicIndex + tailCount) {
                 return false;
             }
 
-            for (let i = 0; i < patternParams.length; i++) {
+            const prefixCount = variadicIndex < 0 ? patternParams.length : variadicIndex;
+            for (let i = 0; i < prefixCount; i++) {
                 if (patternParams[i].category !== actualParams[i].category) {
                     return false;
                 }
-
                 if (!matchTypePattern(patternParams[i]._type, actualParams[i]._type, bindings)) {
                     return false;
                 }
+            }
+
+            if (variadicIndex >= 0) {
+                for (let i = 0; i < tailCount; i++) {
+                    const patternParam = patternParams[variadicIndex + 1 + i];
+                    const actualParam = actualParams[actualParams.length - tailCount + i];
+                    if (patternParam.category !== actualParam.category) {
+                        return false;
+                    }
+                    if (!matchTypePattern(patternParam._type, actualParam._type, bindings)) {
+                        return false;
+                    }
+                }
+
+                const captured = actualParams.slice(variadicIndex, actualParams.length - tailCount);
+                if (captured.some((param) => param.category !== ParamCategory.Simple)) {
+                    return false;
+                }
+
+                const variadicTypeVar = patternParams[variadicIndex]._type;
+                if (!isTypeVarTuple(variadicTypeVar)) {
+                    return false;
+                }
+                bindings.setType(
+                    variadicTypeVar,
+                    getArgumentListType(
+                        captured.map((param) => convertToInstance(param._type)),
+                        true
+                    )
+                );
             }
         }
 
@@ -734,6 +775,27 @@ export function createTypeFunctionEvaluator(context: TypeFunctionEvaluationConte
             return newSubtypes.every((subtype, index) => subtype === type.priv.subtypes[index])
                 ? type
                 : combineTypes(newSubtypes);
+        }
+
+        if (isFunction(type)) {
+            // A nested type function application can appear in the return type
+            // of a Callable payload, as in the recursive Curry definition.
+            const returnType = FunctionType.getEffectiveReturnType(type);
+            if (returnType) {
+                const newReturnType = evaluatePayload(returnType, state);
+                if (newReturnType !== returnType) {
+                    return FunctionType.specialize(type, {
+                        parameterTypes: type.shared.parameters.map((_, index) =>
+                            FunctionType.getParamType(type, index)
+                        ),
+                        parameterDefaultTypes: type.shared.parameters.map((_, index) =>
+                            FunctionType.getParamDefaultType(type, index)
+                        ),
+                        returnType: newReturnType,
+                    });
+                }
+            }
+            return type;
         }
 
         if (isClassInstance(type) || isInstantiableClass(type)) {
